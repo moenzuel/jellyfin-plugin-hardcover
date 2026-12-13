@@ -25,7 +25,20 @@ A Jellyfin 12+ plugin providing **[Hardcover.app](https://hardcover.app)** metad
 - **Jellyfin 12.0+** (`.NET 10`)
 - A Hardcover personal API token from [hardcover.app/account/api](https://hardcover.app/account/api)
 
-## Building from Source
+## Installation
+
+### Via Jellyfin Plugin Repository (Recommended)
+
+1. Open **Dashboard → Plugins → Manage Repositories → Add**.
+2. Enter:
+   - **Name:** `Hardcover`
+   - **Repository URL:**
+     ```text
+     https://raw.githubusercontent.com/moenzuel/jellyfin-plugin-hardcover/main/manifest.json
+     ```
+3. Go to **Dashboard → Plugins → Catalog**, install **Hardcover**, and restart Jellyfin.
+
+### Building from Source
 
 ```bash
 dotnet build -c Release

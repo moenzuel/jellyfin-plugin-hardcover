@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "c8d4f2a1-7b3e-4e9c-9a51-6f2d8b4e1c3a",
+    "name": "Hardcover",
+    "description": "Fetches book and audiobook metadata, series info, genres, and cover art from Hardcover.app, and syncs reading and listening status/completions between Jellyfin and Hardcover.app per user.",
+    "overview": "Hardcover.app metadata and completion tracking for Jellyfin books and audiobooks",
+    "owner": "moenzuel",
+    "category": "Books",
+    "versions": []
+  }
+]

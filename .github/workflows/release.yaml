@@ -1,0 +1,133 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Derive version from tag
+        id: meta
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          RAW="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH REV <<< "$RAW"
+          MAJOR="${MAJOR:-0}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          REV="${REV:-0}"
+          VERSION="${MAJOR}.${MINOR}.${PATCH}.${REV}"
+          TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "timestamp=${TIMESTAMP}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore, Build, and Test
+        run: |
+          dotnet restore
+          dotnet build --no-restore --configuration Release \
+            -p:Version=${{ steps.meta.outputs.version }} \
+            -p:AssemblyVersion=${{ steps.meta.outputs.version }} \
+            -p:FileVersion=${{ steps.meta.outputs.version }}
+          dotnet test --no-build --configuration Release --verbosity normal
+
+      - name: Publish and Package Plugin Zip
+        id: pkg
+        shell: bash
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TIMESTAMP="${{ steps.meta.outputs.timestamp }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          ZIP_NAME="hardcover_${VERSION}.zip"
+
+          dotnet publish Jellyfin.Plugin.Hardcover/Jellyfin.Plugin.Hardcover.csproj \
+            --configuration Release \
+            -p:Version="${VERSION}" \
+            -p:AssemblyVersion="${VERSION}" \
+            -p:FileVersion="${VERSION}" \
+            --output ./publish
+
+          mkdir -p ./dist
+          cp ./publish/Jellyfin.Plugin.Hardcover.dll ./dist/
+
+          cat <<EOF > ./dist/meta.json
+          {
+            "category": "Books",
+            "changelog": "https://github.com/${{ github.repository }}/releases/tag/${TAG}",
+            "description": "Fetches book and audiobook metadata, series info, genres, and cover art from Hardcover.app, and syncs reading and listening status/completions between Jellyfin and Hardcover.app per user.",
+            "guid": "c8d4f2a1-7b3e-4e9c-9a51-6f2d8b4e1c3a",
+            "name": "Hardcover",
+            "overview": "Hardcover.app metadata and completion tracking for Jellyfin books and audiobooks",
+            "owner": "moenzuel",
+            "targetAbi": "12.0.0.0",
+            "timestamp": "${TIMESTAMP}",
+            "version": "${VERSION}"
+          }
+          EOF
+
+          (cd ./dist && zip -q "../${ZIP_NAME}" Jellyfin.Plugin.Hardcover.dll meta.json)
+          CHECKSUM="$(md5sum "${ZIP_NAME}" | awk '{print $1}')"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" "${{ steps.pkg.outputs.zip_name }}" \
+            --title "Hardcover ${{ steps.meta.outputs.tag }}" \
+            --generate-notes
+
+      - name: Update manifest.json on main
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin main
+          git checkout -B main origin/main
+
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          TIMESTAMP="${{ steps.meta.outputs.timestamp }}"
+          CHECKSUM="${{ steps.pkg.outputs.checksum }}"
+          SOURCE_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${{ steps.pkg.outputs.zip_name }}"
+
+          jq \
+            --arg version "$VERSION" \
+            --arg changelog "https://github.com/${{ github.repository }}/releases/tag/${TAG}" \
+            --arg targetAbi "12.0.0.0" \
+            --arg sourceUrl "$SOURCE_URL" \
+            --arg checksum "$CHECKSUM" \
+            --arg timestamp "$TIMESTAMP" \
+            '.[0].versions = ([{
+              version: $version,
+              changelog: $changelog,
+              targetAbi: $targetAbi,
+              sourceUrl: $sourceUrl,
+              checksum: $checksum,
+              timestamp: $timestamp
+            }] + (.[0].versions | map(select(.version != $version))))' \
+            manifest.json > manifest.json.tmp
+
+          mv manifest.json.tmp manifest.json
+          git add manifest.json
+          git commit -m "Update manifest.json for ${TAG} [skip ci]"
+          git push origin main
