@@ -1,0 +1,16 @@
+---
+name: "Hardcover"
+guid: "c8d4f2a1-7b3e-4e9c-9a51-6f2d8b4e1c3a"
+version: "0.1.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+owner: "moenzuel"
+overview: "Hardcover.app metadata and completion tracking for Jellyfin books and audiobooks"
+description: >
+  Fetches book and audiobook metadata, series info, genres, and cover art from Hardcover.app,
+  and syncs reading and listening status/completions between Jellyfin and Hardcover.app per user.
+category: "Books"
+artifacts:
+  - "Jellyfin.Plugin.Hardcover.dll"
+changelog: |-
+  - Initial release: Hardcover metadata, covers, external IDs, and per-user completion tracking.

@@ -1,0 +1,21 @@
+# .NET build artifacts
+bin/
+obj/
+out/
+artifacts/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+coverage/
+*.nupkg
+*.snupkg
+*.zip
+
+# macOS / editors
+.DS_Store
+.idea/
+*.swp
+*~

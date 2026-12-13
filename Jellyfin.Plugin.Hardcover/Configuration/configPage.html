@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hardcover</title>
+</head>
+<body>
+  <div id="HardcoverConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+      <div class="content-primary">
+        <form id="HardcoverConfigForm">
+          <div class="verticalSection">
+            <h2 class="sectionTitle">Hardcover Metadata &amp; Completion Tracking</h2>
+            <p class="fieldDescription">
+              Generate personal API tokens at <a is="emby-linkbutton" class="button-link" href="https://hardcover.app/account/api" target="_blank" rel="noopener">hardcover.app/account/api</a>.
+              You can paste the token with or without the leading <code>Bearer</code> prefix.
+            </p>
+          </div>
+
+          <div class="verticalSection">
+            <h3 class="sectionTitle">Server Metadata Settings</h3>
+
+            <div class="inputContainer">
+              <label class="inputLabel inputLabelUnfocused" for="MetadataApiToken">Metadata API Token (optional)</label>
+              <input id="MetadataApiToken" name="MetadataApiToken" type="password" is="emby-input" />
+              <div class="fieldDescription">
+                Used for catalog metadata &amp; cover lookups. If left blank, the first configured user's token is used.
+              </div>
+            </div>
+
+            <div style="margin-bottom: 1.5em;">
+              <button id="TestMetadataTokenBtn" is="emby-button" type="button" class="raised">
+                <span>Test Metadata Token</span>
+              </button>
+              <span id="TestMetadataTokenResult" style="margin-left: 1em;"></span>
+            </div>
+
+            <div class="inputContainer">
+              <label class="inputLabel inputLabelUnfocused" for="CompletionThresholdPercent">Audiobook Completion Threshold (%)</label>
+              <input id="CompletionThresholdPercent" name="CompletionThresholdPercent" type="number" min="50" max="100" is="emby-input" />
+              <div class="fieldDescription">
+                Percentage at or above which an audiobook counts as finished on Hardcover (default: 95%).
+              </div>
+            </div>
+
+            <div class="inputContainer">
+              <label class="inputLabel inputLabelUnfocused" for="ProgressSyncIntervalMinutes">Progress Sync Interval (minutes)</label>
+              <input id="ProgressSyncIntervalMinutes" name="ProgressSyncIntervalMinutes" type="number" min="1" max="120" is="emby-input" />
+              <div class="fieldDescription">
+                Minimum interval between mid-playback progress updates for the same item (default: 15 minutes).
+              </div>
+            </div>
+          </div>
+
+          <div class="verticalSection">
+            <h3 class="sectionTitle">Per-User Completion Tracking</h3>
+
+            <div class="selectContainer">
+              <label class="selectLabel" for="SelectedUserId">Jellyfin User</label>
+              <select id="SelectedUserId" is="emby-select"></select>
+            </div>
+
+            <div class="inputContainer">
+              <label class="inputLabel inputLabelUnfocused" for="UserApiToken">User Hardcover API Token</label>
+              <input id="UserApiToken" type="password" is="emby-input" />
+              <div class="fieldDescription">Personal Hardcover API token for the selected Jellyfin user.</div>
+            </div>
+
+            <div style="margin-bottom: 1.5em;">
+              <button id="TestUserTokenBtn" is="emby-button" type="button" class="raised">
+                <span>Test User Token</span>
+              </button>
+              <span id="TestUserTokenResult" style="margin-left: 1em;"></span>
+            </div>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label class="emby-checkbox-label">
+                <input id="UserEnableTracking" type="checkbox" is="emby-checkbox" />
+                <span>Enable Hardcover tracking for this user</span>
+              </label>
+            </div>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label class="emby-checkbox-label">
+                <input id="UserSyncCurrentlyReading" type="checkbox" is="emby-checkbox" />
+                <span>Mark books/audiobooks "Currently Reading" and sync listening progress</span>
+              </label>
+            </div>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label class="emby-checkbox-label">
+                <input id="UserSyncCompletions" type="checkbox" is="emby-checkbox" />
+                <span>Mark completed / Played books &amp; audiobooks as "Read" on Hardcover</span>
+              </label>
+            </div>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label class="emby-checkbox-label">
+                <input id="UserRecordFinishedDate" type="checkbox" is="emby-checkbox" />
+                <span>Record completion date in Hardcover reading history</span>
+              </label>
+            </div>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label class="emby-checkbox-label">
+                <input id="UserPullReadFromHardcover" type="checkbox" is="emby-checkbox" />
+                <span>Two-way sync: mark Hardcover "Read" books as Played in Jellyfin (via scheduled task)</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <button is="emby-button" type="submit" class="raised button-submit block">
+              <span>Save</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="text/javascript">
+      (function () {
+        var pluginId = "c8d4f2a1-7b3e-4e9c-9a51-6f2d8b4e1c3a";
+        var currentConfig = null;
+
+        function findOrCreateUserConfig(config, userId) {
+          config.Users = config.Users || [];
+          var existing = config.Users.find(function (u) {
+            return (u.JellyfinUserId || "").toLowerCase() === userId.toLowerCase();
+          });
+          if (!existing) {
+            existing = {
+              JellyfinUserId: userId,
+              AuthScheme: 0,
+              ApiToken: "",
+              EnableTracking: true,
+              SyncCurrentlyReading: true,
+              SyncCompletions: true,
+              RecordFinishedDate: true,
+              PullReadFromHardcover: false
+            };
+            config.Users.push(existing);
+          }
+          return existing;
+        }
+
+        function loadSelectedUserFields(page) {
+          var userId = page.querySelector("#SelectedUserId").value;
+          if (!userId || !currentConfig) {
+            return;
+          }
+          var entry = findOrCreateUserConfig(currentConfig, userId);
+          page.querySelector("#UserApiToken").value = entry.ApiToken || "";
+          page.querySelector("#UserEnableTracking").checked = entry.EnableTracking !== false;
+          page.querySelector("#UserSyncCurrentlyReading").checked = entry.SyncCurrentlyReading !== false;
+          page.querySelector("#UserSyncCompletions").checked = entry.SyncCompletions !== false;
+          page.querySelector("#UserRecordFinishedDate").checked = entry.RecordFinishedDate !== false;
+          page.querySelector("#UserPullReadFromHardcover").checked = Boolean(entry.PullReadFromHardcover);
+          page.querySelector("#TestUserTokenResult").textContent = "";
+        }
+
+        function persistSelectedUserFields(page) {
+          var userId = page.querySelector("#SelectedUserId").value;
+          if (!userId || !currentConfig) {
+            return;
+          }
+          var entry = findOrCreateUserConfig(currentConfig, userId);
+          entry.ApiToken = page.querySelector("#UserApiToken").value || "";
+          entry.EnableTracking = page.querySelector("#UserEnableTracking").checked;
+          entry.SyncCurrentlyReading = page.querySelector("#UserSyncCurrentlyReading").checked;
+          entry.SyncCompletions = page.querySelector("#UserSyncCompletions").checked;
+          entry.RecordFinishedDate = page.querySelector("#UserRecordFinishedDate").checked;
+          entry.PullReadFromHardcover = page.querySelector("#UserPullReadFromHardcover").checked;
+        }
+
+        function testToken(token, resultEl) {
+          resultEl.textContent = "Testing...";
+          ApiClient.ajax({
+            type: "POST",
+            url: ApiClient.getUrl("Hardcover/TestToken"),
+            data: JSON.stringify({ Token: token || "" }),
+            contentType: "application/json",
+            dataType: "json"
+          }).then(function (resp) {
+            resultEl.textContent = resp.Message || (resp.Valid ? "Connected." : "Failed.");
+          }).catch(function () {
+            resultEl.textContent = "Request failed. Check Jellyfin server logs.";
+          });
+        }
+
+        document.querySelector("#HardcoverConfigPage").addEventListener("pageshow", function () {
+          var page = this;
+          Dashboard.showLoadingMsg();
+
+          Promise.all([
+            ApiClient.getPluginConfiguration(pluginId),
+            ApiClient.getUsers()
+          ]).then(function (results) {
+            currentConfig = results[0] || {};
+            var users = results[1] || [];
+
+            page.querySelector("#MetadataApiToken").value = currentConfig.MetadataApiToken || "";
+            page.querySelector("#CompletionThresholdPercent").value = currentConfig.CompletionThresholdPercent || 95;
+            page.querySelector("#ProgressSyncIntervalMinutes").value = currentConfig.ProgressSyncIntervalMinutes || 15;
+
+            var select = page.querySelector("#SelectedUserId");
+            select.innerHTML = "";
+            users.forEach(function (user) {
+              var opt = document.createElement("option");
+              opt.value = user.Id;
+              opt.textContent = user.Name;
+              select.appendChild(opt);
+            });
+
+            loadSelectedUserFields(page);
+            Dashboard.hideLoadingMsg();
+          });
+        });
+
+        document.querySelector("#SelectedUserId").addEventListener("change", function () {
+          var page = document.querySelector("#HardcoverConfigPage");
+          loadSelectedUserFields(page);
+        });
+
+        document.querySelector("#TestMetadataTokenBtn").addEventListener("click", function () {
+          var page = document.querySelector("#HardcoverConfigPage");
+          testToken(
+            page.querySelector("#MetadataApiToken").value,
+            page.querySelector("#TestMetadataTokenResult")
+          );
+        });
+
+        document.querySelector("#TestUserTokenBtn").addEventListener("click", function () {
+          var page = document.querySelector("#HardcoverConfigPage");
+          testToken(
+            page.querySelector("#UserApiToken").value,
+            page.querySelector("#TestUserTokenResult")
+          );
+        });
+
+        document.querySelector("#HardcoverConfigForm").addEventListener("submit", function (e) {
+          e.preventDefault();
+          var page = document.querySelector("#HardcoverConfigPage");
+          Dashboard.showLoadingMsg();
+
+          persistSelectedUserFields(page);
+          currentConfig.MetadataApiToken = page.querySelector("#MetadataApiToken").value || "";
+          currentConfig.CompletionThresholdPercent = parseInt(page.querySelector("#CompletionThresholdPercent").value, 10) || 95;
+          currentConfig.ProgressSyncIntervalMinutes = parseInt(page.querySelector("#ProgressSyncIntervalMinutes").value, 10) || 15;
+
+          // Strip empty user entries that have no token configured.
+          currentConfig.Users = (currentConfig.Users || []).filter(function (u) {
+            return (u.ApiToken || "").trim().length > 0;
+          });
+
+          ApiClient.updatePluginConfiguration(pluginId, currentConfig).then(function (result) {
+            Dashboard.processPluginConfigurationUpdateResult(result);
+          });
+          return false;
+        });
+      })();
+    </script>
+  </div>
+</body>
+</html>
