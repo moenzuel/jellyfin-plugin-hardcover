@@ -52,8 +52,20 @@ Copy `out/Jellyfin.Plugin.Hardcover.dll` into your Jellyfin server's plugin dire
 
 1. Open **Dashboard → Plugins → Hardcover**.
 2. Optionally set a **Metadata API Token** (or leave blank to reuse the first configured user's token) and click **Test Metadata Token**.
-3. Select each **Jellyfin User**, paste their Hardcover API token, toggle tracking options, and click **Save**.
+3. Select each **Jellyfin User**, paste their Hardcover API token, toggle tracking options (including **Two-way sync** if you want books already marked Read on Hardcover to be marked Played in Jellyfin), and click **Save**.
 4. In **Dashboard → Libraries → (your Books / Audiobooks library)**, enable **Hardcover** under metadata fetchers and image fetchers.
+5. *(Optional)* Run **Dashboard → Scheduled Tasks → Hardcover → Sync Hardcover Completions** to perform an initial sync immediately.
+
+## Releasing Updates
+
+Releases are automated via [.github/workflows/release.yaml](.github/workflows/release.yaml). To publish a new version that Jellyfin will automatically pick up through the plugin repository:
+
+```bash
+git tag -a v0.1.1 -m "Release v0.1.1"
+git push origin v0.1.1
+```
+
+GitHub Actions will build and test the plugin, attach `hardcover_<version>.zip` to a new GitHub Release, and update `manifest.json` on `main` with the new version and MD5 checksum.
 
 ## License
 
