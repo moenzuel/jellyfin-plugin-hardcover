@@ -6,6 +6,15 @@
     "overview": "Hardcover.app metadata and completion tracking for Jellyfin books and audiobooks",
     "owner": "moenzuel",
     "category": "Books",
-    "versions": []
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "https://github.com/moenzuel/jellyfin-plugin-hardcover/releases/tag/v0.1.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/moenzuel/jellyfin-plugin-hardcover/releases/download/v0.1.0/hardcover_0.1.0.0.zip",
+        "checksum": "f7356fbd45633b8efe662b44036693e0",
+        "timestamp": "2026-12-13T06:31:19Z"
+      }
+    ]
   }
 ]
