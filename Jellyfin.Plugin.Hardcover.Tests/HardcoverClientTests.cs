@@ -149,6 +149,60 @@ public sealed class HardcoverClientTests
         Assert.Contains(requests, r => r.Contains("insert_user_book", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task SearchAuthorsAsync_ParsesAuthorHitsAndGetAuthorByIdParsesDetails()
+    {
+        const string searchPayload = """
+            {
+              "data": {
+                "search": {
+                  "results": "{\"hits\":[{\"document\":{\"id\":\"77\",\"name\":\"Mark Arrows\",\"slug\":\"mark-arrows\",\"image\":{\"url\":\"https://cdn.example/mark.jpg\"},\"alternate_names\":[\"M. Arrows\"]}}]}"
+                }
+              }
+            }
+            """;
+
+        const string authorPayload = """
+            {
+              "data": {
+                "authors": [
+                  {
+                    "id": 77,
+                    "name": "Mark Arrows",
+                    "slug": "mark-arrows",
+                    "bio": "Author of 12 Miles Below.",
+                    "born_date": "1990-04-12",
+                    "born_year": 1990,
+                    "death_date": null,
+                    "location": "Canada",
+                    "cached_image": { "url": "https://cdn.example/mark.jpg" },
+                    "alternate_names": ["M. Arrows"]
+                  }
+                ]
+              }
+            }
+            """;
+
+        var searchClient = CreateClient(new StubHttpMessageHandler(_ => JsonResponse(searchPayload)));
+        var hits = await searchClient.SearchAuthorsAsync("Mark Arrows", 5, TestCredentials, CancellationToken.None);
+
+        var hit = Assert.Single(hits);
+        Assert.Equal(77, hit.Id);
+        Assert.Equal("Mark Arrows", hit.Name);
+        Assert.Equal("mark-arrows", hit.Slug);
+        Assert.Equal("https://cdn.example/mark.jpg", hit.ImageUrl);
+
+        var authorClient = CreateClient(new StubHttpMessageHandler(_ => JsonResponse(authorPayload)));
+        var author = await authorClient.GetAuthorByIdAsync(77, TestCredentials, CancellationToken.None);
+
+        Assert.NotNull(author);
+        Assert.Equal(77, author.Id);
+        Assert.Equal("Author of 12 Miles Below.", author.Bio);
+        Assert.Equal(1990, author.BornYear);
+        Assert.Equal("Canada", author.Location);
+        Assert.Equal("https://cdn.example/mark.jpg", author.ImageUrl);
+    }
+
     private static HardcoverClient CreateClient(HttpMessageHandler handler)
     {
         var factory = new StubHttpClientFactory(new HttpClient(handler));

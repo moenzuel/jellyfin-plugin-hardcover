@@ -114,6 +114,107 @@ public static class HardcoverMetadataMapper
     }
 
     /// <summary>
+    /// Resolves a <see cref="HardcoverAuthor"/> by existing Hardcover ID or author name search.
+    /// </summary>
+    /// <param name="client">Hardcover client.</param>
+    /// <param name="credentials">Hardcover credentials.</param>
+    /// <param name="providerIds">Existing provider IDs on the Jellyfin Person.</param>
+    /// <param name="name">Author display name.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Resolved author metadata or <see langword="null"/>.</returns>
+    public static async Task<HardcoverAuthor?> ResolveAuthorAsync(
+        IHardcoverClient client,
+        HardcoverAuthCredentials credentials,
+        IReadOnlyDictionary<string, string>? providerIds,
+        string? name,
+        CancellationToken cancellationToken)
+    {
+        if (ExtractHardcoverId(providerIds) is int existingId)
+        {
+            var byId = await client.GetAuthorByIdAsync(existingId, credentials, cancellationToken).ConfigureAwait(false);
+            if (byId is not null)
+            {
+                return byId;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var hits = await client.SearchAuthorsAsync(name, 10, credentials, cancellationToken).ConfigureAwait(false);
+        if (hits.Count == 0)
+        {
+            return null;
+        }
+
+        var normalizedTarget = BookTitleMatcher.Normalize(name);
+        var best = hits.FirstOrDefault(h => string.Equals(BookTitleMatcher.Normalize(h.Name), normalizedTarget, StringComparison.Ordinal))
+            ?? hits.FirstOrDefault(h => h.AlternateNames.Any(alt => string.Equals(BookTitleMatcher.Normalize(alt), normalizedTarget, StringComparison.Ordinal)))
+            ?? hits[0];
+
+        return await client.GetAuthorByIdAsync(best.Id, credentials, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Converts a <see cref="HardcoverAuthor"/> into a Jellyfin <see cref="MetadataResult{Person}"/>.
+    /// </summary>
+    /// <param name="author">Hardcover author metadata.</param>
+    /// <returns>Populated Jellyfin person metadata result.</returns>
+    public static MetadataResult<Person> ToPersonMetadataResult(HardcoverAuthor author)
+    {
+        var person = new Person
+        {
+            Name = author.Name,
+            Overview = author.Bio,
+            PremiereDate = author.BornDate,
+            ProductionYear = author.BornYear,
+            EndDate = author.DeathDate,
+        };
+
+        if (!string.IsNullOrWhiteSpace(author.Location))
+        {
+            person.ProductionLocations = [author.Location];
+        }
+
+        person.SetProviderId(HardcoverExternalId.ProviderKey, author.Id.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(author.Slug))
+        {
+            person.SetProviderId(HardcoverExternalId.SlugProviderKey, author.Slug);
+        }
+
+        return new MetadataResult<Person>
+        {
+            Item = person,
+            HasMetadata = true,
+        };
+    }
+
+    /// <summary>
+    /// Converts a <see cref="HardcoverAuthorSearchHit"/> into a Jellyfin <see cref="RemoteSearchResult"/>.
+    /// </summary>
+    /// <param name="hit">Hardcover author search hit.</param>
+    /// <returns>Remote search result for Jellyfin's Person Identify UI.</returns>
+    public static RemoteSearchResult ToPersonRemoteSearchResult(HardcoverAuthorSearchHit hit)
+    {
+        var result = new RemoteSearchResult
+        {
+            Name = hit.Name,
+            ImageUrl = hit.ImageUrl,
+            SearchProviderName = HardcoverExternalId.ProviderKey,
+        };
+
+        result.SetProviderId(HardcoverExternalId.ProviderKey, hit.Id.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(hit.Slug))
+        {
+            result.SetProviderId(HardcoverExternalId.SlugProviderKey, hit.Slug);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Converts a <see cref="HardcoverBook"/> into a Jellyfin <see cref="MetadataResult{Book}"/>.
     /// </summary>
     /// <param name="hardcoverBook">Hardcover book metadata.</param>
@@ -261,12 +362,19 @@ public static class HardcoverMetadataMapper
         foreach (var contributor in hardcoverBook.Contributors)
         {
             var kind = MapPersonKind(contributor.Role);
-            result.AddPerson(new PersonInfo
+            var personInfo = new PersonInfo
             {
                 Name = contributor.Name,
                 Type = kind,
                 Role = contributor.Role,
-            });
+            };
+
+            if (contributor.AuthorId is int authorId && authorId > 0)
+            {
+                personInfo.SetProviderId(HardcoverExternalId.ProviderKey, authorId.ToString(CultureInfo.InvariantCulture));
+            }
+
+            result.AddPerson(personInfo);
         }
     }
 

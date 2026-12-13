@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Hardcover.Providers;
 
 /// <summary>
-/// Fetches primary cover images from Hardcover.app for <see cref="Book"/> and <see cref="AudioBook"/> items.
+/// Fetches primary cover/portrait images from Hardcover.app for <see cref="Book"/>, <see cref="AudioBook"/>, and <see cref="Person"/> items.
 /// </summary>
 public sealed class HardcoverImageProvider : IRemoteImageProvider
 {
@@ -40,7 +40,7 @@ public sealed class HardcoverImageProvider : IRemoteImageProvider
     public string Name => HardcoverExternalId.ProviderKey;
 
     /// <inheritdoc />
-    public bool Supports(BaseItem item) => item is Book or AudioBook;
+    public bool Supports(BaseItem item) => item is Book or AudioBook or Person;
 
     /// <inheritdoc />
     public IEnumerable<ImageType> GetSupportedImages(BaseItem item) => [ImageType.Primary];
@@ -52,6 +52,31 @@ public sealed class HardcoverImageProvider : IRemoteImageProvider
         if (credentials is null)
         {
             return [];
+        }
+
+        if (item is Person person)
+        {
+            var hardcoverAuthor = await HardcoverMetadataMapper.ResolveAuthorAsync(
+                _client,
+                credentials,
+                person.ProviderIds,
+                person.Name,
+                cancellationToken).ConfigureAwait(false);
+
+            if (hardcoverAuthor is null || string.IsNullOrWhiteSpace(hardcoverAuthor.ImageUrl))
+            {
+                return [];
+            }
+
+            return
+            [
+                new RemoteImageInfo
+                {
+                    ProviderName = Name,
+                    Type = ImageType.Primary,
+                    Url = hardcoverAuthor.ImageUrl,
+                }
+            ];
         }
 
         string? title = item is AudioBook ab && !string.IsNullOrWhiteSpace(ab.Album) ? ab.Album : item.Name;

@@ -46,6 +46,29 @@ public interface IHardcoverClient
     Task<HardcoverBook?> GetBookByIsbnAsync(string isbn, HardcoverAuthCredentials credentials, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Searches Hardcover's catalog for authors matching a name query.
+    /// </summary>
+    /// <param name="query">Author name query.</param>
+    /// <param name="limit">Maximum number of results to return.</param>
+    /// <param name="credentials">Hardcover credentials.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Matching author search hits.</returns>
+    Task<IReadOnlyList<HardcoverAuthorSearchHit>> SearchAuthorsAsync(
+        string query,
+        int limit,
+        HardcoverAuthCredentials credentials,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Fetches detailed author metadata by Hardcover numeric author ID.
+    /// </summary>
+    /// <param name="authorId">Hardcover numeric author ID.</param>
+    /// <param name="credentials">Hardcover credentials.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Author metadata or <see langword="null"/> if not found.</returns>
+    Task<HardcoverAuthor?> GetAuthorByIdAsync(int authorId, HardcoverAuthCredentials credentials, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Fetches the user's existing library entry and active read session for a specific book.
     /// </summary>
     /// <param name="hardcoverUserId">Hardcover user ID.</param>

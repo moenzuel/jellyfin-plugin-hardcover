@@ -35,7 +35,7 @@ public sealed class HardcoverClient : IHardcoverClient
         cached_tags
         contributions {
           contribution
-          author { name }
+          author { id name }
         }
         book_series {
           position
@@ -50,6 +50,21 @@ public sealed class HardcoverClient : IHardcoverClient
           pages
           image { url }
         }
+        """;
+
+    private const string AuthorFieldsFragment = """
+        id
+        name
+        slug
+        bio
+        born_date
+        born_year
+        death_date
+        death_year
+        location
+        cached_image
+        image { url }
+        alternate_names
         """;
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -210,6 +225,138 @@ public sealed class HardcoverClient : IHardcoverClient
 
         var bookNode = (data?["books"] as JsonArray)?.FirstOrDefault();
         return bookNode is null ? null : ParseBook(bookNode);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HardcoverAuthorSearchHit>> SearchAuthorsAsync(
+        string query,
+        int limit,
+        HardcoverAuthCredentials credentials,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
+        var clampedLimit = Math.Clamp(limit, 1, 25);
+        var data = await ExecuteQueryAsync(
+            "query($q: String!, $perPage: Int!) { search(query: $q, query_type: \"Author\", per_page: $perPage, page: 1) { results } }",
+            new JsonObject
+            {
+                ["q"] = query.Trim(),
+                ["perPage"] = clampedLimit,
+            },
+            credentials,
+            cancellationToken).ConfigureAwait(false);
+
+        var resultsNode = data?["search"]?["results"];
+        if (resultsNode is JsonValue rawValue && rawValue.TryGetValue<string>(out var rawJson))
+        {
+            try
+            {
+                resultsNode = JsonNode.Parse(rawJson);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Failed to parse Hardcover author search JSON for query '{Query}'", query);
+                resultsNode = null;
+            }
+        }
+
+        var hits = new List<HardcoverAuthorSearchHit>();
+        if (resultsNode?["hits"] is JsonArray hitsArray)
+        {
+            foreach (var hitNode in hitsArray)
+            {
+                var doc = hitNode?["document"];
+                if (doc is null || !TryGetInt(doc["id"], out var id))
+                {
+                    continue;
+                }
+
+                var name = GetString(doc["name"]);
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var imageUrl = GetString(doc["image"]?["url"]) ?? GetString(doc["cached_image"]?["url"]);
+                hits.Add(new HardcoverAuthorSearchHit
+                {
+                    Id = id,
+                    Name = name,
+                    Slug = GetString(doc["slug"]),
+                    ImageUrl = imageUrl,
+                    AlternateNames = ExtractStringArray(doc["alternate_names"]),
+                });
+            }
+        }
+
+        if (hits.Count > 0)
+        {
+            return hits;
+        }
+
+        // Fallback to direct authors table search in case Typesense search returned no hits.
+        var fallbackQuery = $"query($pattern: String!, $limit: Int!) {{ authors(where: {{ name: {{ _ilike: $pattern }} }}, limit: $limit) {{ {AuthorFieldsFragment} }} }}";
+        var fallbackData = await ExecuteQueryAsync(
+            fallbackQuery,
+            new JsonObject
+            {
+                ["pattern"] = $"%{query.Trim()}%",
+                ["limit"] = clampedLimit,
+            },
+            credentials,
+            cancellationToken).ConfigureAwait(false);
+
+        if (fallbackData?["authors"] is JsonArray authorsArray)
+        {
+            foreach (var authorNode in authorsArray)
+            {
+                if (authorNode is null)
+                {
+                    continue;
+                }
+
+                var parsed = ParseAuthor(authorNode);
+                if (parsed is not null)
+                {
+                    hits.Add(new HardcoverAuthorSearchHit
+                    {
+                        Id = parsed.Id,
+                        Name = parsed.Name,
+                        Slug = parsed.Slug,
+                        ImageUrl = parsed.ImageUrl,
+                        AlternateNames = parsed.AlternateNames,
+                    });
+                }
+            }
+        }
+
+        return hits;
+    }
+
+    /// <inheritdoc />
+    public async Task<HardcoverAuthor?> GetAuthorByIdAsync(
+        int authorId,
+        HardcoverAuthCredentials credentials,
+        CancellationToken cancellationToken)
+    {
+        if (authorId <= 0)
+        {
+            return null;
+        }
+
+        var query = $"query($id: Int!) {{ authors(where: {{ id: {{ _eq: $id }} }}, limit: 1) {{ {AuthorFieldsFragment} }} }}";
+        var data = await ExecuteQueryAsync(
+            query,
+            new JsonObject { ["id"] = authorId },
+            credentials,
+            cancellationToken).ConfigureAwait(false);
+
+        var authorNode = (data?["authors"] as JsonArray)?.FirstOrDefault();
+        return authorNode is null ? null : ParseAuthor(authorNode);
     }
 
     /// <inheritdoc />
@@ -555,7 +702,10 @@ public sealed class HardcoverClient : IHardcoverClient
                 var name = GetString(c?["author"]?["name"]);
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    contributors.Add(new HardcoverContributor(name, GetString(c?["contribution"])));
+                    int? authorId = TryGetInt(c?["author"]?["id"], out var parsedAuthorId) && parsedAuthorId > 0
+                        ? parsedAuthorId
+                        : null;
+                    contributors.Add(new HardcoverContributor(name, GetString(c?["contribution"]), authorId));
                 }
             }
         }
@@ -695,6 +845,48 @@ public sealed class HardcoverClient : IHardcoverClient
 
         return new HardcoverUserBook(id, bookId, status, activeRead);
     }
+
+    private static HardcoverAuthor? ParseAuthor(JsonNode authorNode)
+    {
+        if (!TryGetInt(authorNode["id"], out var id))
+        {
+            return null;
+        }
+
+        var name = GetString(authorNode["name"]);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        DateTime? bornDate = ParseIsoDate(GetString(authorNode["born_date"]));
+        DateTime? deathDate = ParseIsoDate(GetString(authorNode["death_date"]));
+        int? bornYear = TryGetInt(authorNode["born_year"], out var parsedBornYear) ? parsedBornYear : bornDate?.Year;
+        var imageUrl = GetString(authorNode["image"]?["url"]) ?? GetString(authorNode["cached_image"]?["url"]);
+
+        return new HardcoverAuthor
+        {
+            Id = id,
+            Name = name,
+            Slug = GetString(authorNode["slug"]),
+            Bio = GetString(authorNode["bio"]),
+            BornDate = bornDate,
+            BornYear = bornYear,
+            DeathDate = deathDate,
+            Location = GetString(authorNode["location"]),
+            ImageUrl = imageUrl,
+            AlternateNames = ExtractStringArray(authorNode["alternate_names"]),
+        };
+    }
+
+    private static DateTime? ParseIsoDate(string? value) =>
+        DateTime.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed)
+            ? parsed
+            : null;
 
     private static JsonNode? UnwrapSingleOrFirst(JsonNode? node) =>
         node is JsonArray array ? array.FirstOrDefault() : node;

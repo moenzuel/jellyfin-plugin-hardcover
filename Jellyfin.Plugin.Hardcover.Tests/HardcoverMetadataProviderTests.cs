@@ -87,4 +87,37 @@ public sealed class HardcoverMetadataProviderTests
 
         Assert.Equal(["https://hardcover.app/books/dune"], urls);
     }
+
+    [Fact]
+    public void ToPersonMetadataResult_MapsAuthorFieldsAndExternalUrlUsesAuthorsPath()
+    {
+        var author = new HardcoverAuthor
+        {
+            Id = 77,
+            Name = "Mark Arrows",
+            Slug = "mark-arrows",
+            Bio = "Author of 12 Miles Below.",
+            BornDate = new DateTime(1990, 4, 12, 0, 0, 0, DateTimeKind.Utc),
+            BornYear = 1990,
+            Location = "Canada",
+            ImageUrl = "https://cdn.example/mark.jpg",
+        };
+
+        var result = HardcoverMetadataMapper.ToPersonMetadataResult(author);
+
+        Assert.True(result.HasMetadata);
+        Assert.Equal("Mark Arrows", result.Item.Name);
+        Assert.Equal("Author of 12 Miles Below.", result.Item.Overview);
+        Assert.Equal(1990, result.Item.ProductionYear);
+        Assert.Equal(["Canada"], result.Item.ProductionLocations);
+        Assert.Equal("77", result.Item.GetProviderId(HardcoverExternalId.ProviderKey));
+        Assert.Equal("mark-arrows", result.Item.GetProviderId(HardcoverExternalId.SlugProviderKey));
+
+        var externalId = new HardcoverPersonExternalId();
+        Assert.True(externalId.Supports(result.Item));
+        Assert.Equal(MediaBrowser.Model.Providers.ExternalIdMediaType.Person, externalId.Type);
+
+        var urlProvider = new HardcoverExternalUrlProvider();
+        Assert.Equal(["https://hardcover.app/authors/mark-arrows"], urlProvider.GetExternalUrls(result.Item).ToList());
+    }
 }

@@ -196,6 +196,12 @@ public sealed class CompletionSyncServiceTests
         public Task<HardcoverBook?> GetBookByIsbnAsync(string isbn, HardcoverAuthCredentials credentials, CancellationToken cancellationToken) =>
             Task.FromResult<HardcoverBook?>(null);
 
+        public Task<IReadOnlyList<HardcoverAuthorSearchHit>> SearchAuthorsAsync(string query, int limit, HardcoverAuthCredentials credentials, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<HardcoverAuthorSearchHit>>([]);
+
+        public Task<HardcoverAuthor?> GetAuthorByIdAsync(int authorId, HardcoverAuthCredentials credentials, CancellationToken cancellationToken) =>
+            Task.FromResult<HardcoverAuthor?>(null);
+
         public Task<HardcoverUserBook?> GetUserBookAsync(int hardcoverUserId, int bookId, HardcoverAuthCredentials credentials, CancellationToken cancellationToken) =>
             Task.FromResult(ExistingUserBook);
 

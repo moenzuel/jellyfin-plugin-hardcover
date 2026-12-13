@@ -43,7 +43,95 @@ public enum HardcoverReadingStatus
 /// </summary>
 /// <param name="Name">Contributor display name.</param>
 /// <param name="Role">Optional contribution role from Hardcover.</param>
-public sealed record HardcoverContributor(string Name, string? Role);
+/// <param name="AuthorId">Optional Hardcover numeric author ID.</param>
+public sealed record HardcoverContributor(string Name, string? Role, int? AuthorId = null);
+
+/// <summary>
+/// Detailed Hardcover author metadata.
+/// </summary>
+public sealed record HardcoverAuthor
+{
+    /// <summary>
+    /// Gets the Hardcover numeric author ID.
+    /// </summary>
+    public required int Id { get; init; }
+
+    /// <summary>
+    /// Gets the author display name.
+    /// </summary>
+    public required string Name { get; init; }
+
+    /// <summary>
+    /// Gets the Hardcover URL slug (used for hardcover.app/authors/{slug}).
+    /// </summary>
+    public string? Slug { get; init; }
+
+    /// <summary>
+    /// Gets the author biography.
+    /// </summary>
+    public string? Bio { get; init; }
+
+    /// <summary>
+    /// Gets the author's birth date if available.
+    /// </summary>
+    public DateTime? BornDate { get; init; }
+
+    /// <summary>
+    /// Gets the author's birth year if available.
+    /// </summary>
+    public int? BornYear { get; init; }
+
+    /// <summary>
+    /// Gets the author's death date if available.
+    /// </summary>
+    public DateTime? DeathDate { get; init; }
+
+    /// <summary>
+    /// Gets the author's location/place of birth if available.
+    /// </summary>
+    public string? Location { get; init; }
+
+    /// <summary>
+    /// Gets the author portrait URL if available.
+    /// </summary>
+    public string? ImageUrl { get; init; }
+
+    /// <summary>
+    /// Gets alternate/pen names for the author.
+    /// </summary>
+    public IReadOnlyList<string> AlternateNames { get; init; } = [];
+}
+
+/// <summary>
+/// A lightweight search result hit returned by Hardcover's author search query.
+/// </summary>
+public sealed record HardcoverAuthorSearchHit
+{
+    /// <summary>
+    /// Gets the Hardcover numeric author ID.
+    /// </summary>
+    public required int Id { get; init; }
+
+    /// <summary>
+    /// Gets the author display name.
+    /// </summary>
+    public required string Name { get; init; }
+
+    /// <summary>
+    /// Gets the Hardcover URL slug if returned.
+    /// </summary>
+    public string? Slug { get; init; }
+
+    /// <summary>
+    /// Gets the portrait image URL if returned.
+    /// </summary>
+    public string? ImageUrl { get; init; }
+
+    /// <summary>
+    /// Gets alternate names indexed on this hit.
+    /// </summary>
+    public IReadOnlyList<string> AlternateNames { get; init; } = [];
+}
 
 /// <summary>
 /// Represents a book's placement in a Hardcover series.
